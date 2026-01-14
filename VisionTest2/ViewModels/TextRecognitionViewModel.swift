@@ -11,7 +11,6 @@ import PhotosUI
 import Combine
 
 
-@MainActor
 final class TextRecognitionViewModel: ObservableObject {
     //MARK: - State
     @Published var selectedImage: UIImage?
@@ -71,13 +70,16 @@ final class TextRecognitionViewModel: ObservableObject {
             // .first?.string: 그 후보의 실제 문자열
             // .compactMap: nil은 버리고 문자열만 모음
             // .map: 문자열을 모델(RecognizeText)로 포장
-            self.recognizedTexts = observations
-                .compactMap { $0.topCandidates(1).first?.string }
-                .map { RecognizeText(content:  $0 )}
+            self.recognizedTexts = observations.compactMap { obs in
+                guard let text = obs.topCandidates(3).first?.string else { return nil }
+                return RecognizeText(content: text, boundingBox: obs.boundingBox)
+            }
+                
             
         }
         
         //6. 인식 옵션 설정
+        // 여기서 성능 개선
         // - recognitionLevel
         // .accurate: 정확도 높음, 대신 느릴 수 있음
         // .fast: 더 빠름, 대신 정확도 떨어질 수 있음
@@ -87,7 +89,10 @@ final class TextRecognitionViewModel: ObservableObject {
         
         request.recognitionLevel = VNRequestTextRecognitionLevel.accurate
         request.usesLanguageCorrection = true
-        request.recognitionLanguages = ["en"]
+        request.recognitionLanguages = ["en-US"]
+        request.customWords = ["C", "D", "E", "F", "G", "A", "B"] // 특정 단어, 패턴 나올때 힌트 줌
+        request.minimumTextHeight = 0.02 // 값이 커질수록 작은 문자 무시
+
         
         // 7. 실제 실행
         // VNImageRequestHandler: 이 이미지에 대해 Vision 요청들을 실행하는 실행기
@@ -97,5 +102,32 @@ final class TextRecognitionViewModel: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async {
             try? handler.perform([request])
         }
+    }
+    
+    
+    //MARK: - 정규화 boundingBox -> SwiftUI 화면(컨테이너) 좌표로 변환
+    func rectInView(from normalizedBox: CGRect, imageSize: CGSize, containerSize: CGSize) -> CGRect {
+        // 1. 정규화 (0~1) -> 이미지 좌표(px/pt), (vision 원점: 좌하단) -> (SwiftUI 원점: 좌상단)로 y 뒤집기
+        let x = normalizedBox.origin.x * imageSize.width
+        let y = (1 - normalizedBox.origin.y - normalizedBox.size.height) * imageSize.height
+        let w = normalizedBox.size.width * imageSize.width
+        let h = normalizedBox.size.height * imageSize.height
+        let imageRect = CGRect(x: x, y: y, width: w, height: h)
+        
+        // 2. aspectFit으로 들어갈 때 스케일/여백 계산
+        let scale = min(containerSize.width / imageSize.width,
+                        containerSize.height / imageSize.height)
+        let fittedSize = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+        let xOffset = (containerSize.width - fittedSize.width) / 2
+        let yOffset = (containerSize.height - fittedSize.height) / 2
+
+        
+        // 3. 이미지 좌표 -> 화면 좌표 
+        return CGRect(
+            x: imageRect.origin.x * scale + xOffset,
+            y: imageRect.origin.y * scale + yOffset,
+            width: imageRect.size.width * scale,
+            height: imageRect.size.height * scale
+        )
     }
 }

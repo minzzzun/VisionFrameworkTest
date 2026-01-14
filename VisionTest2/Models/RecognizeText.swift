@@ -6,8 +6,11 @@
 //
 
 import Foundation
+import CoreGraphics
+
 
 struct RecognizeText: Identifiable {
     let id = UUID()
-    let content: String 
+    let content: String
+    let boundingBox: CGRect
 }
