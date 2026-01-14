@@ -7,46 +7,71 @@ struct TextRecognitionView: View {
     @State private var selectedItem: PhotosPickerItem?
 
     var body: some View {
-        VStack(spacing: 16) {
+        NavigationStack {
+            VStack(spacing: 16) {
 
-            PhotosPicker(selection: $selectedItem, matching: .images) {
-                Text("앨범에서 이미지 선택")
-                    .font(.headline)
-            }
-            .onChange(of: selectedItem) { viewModel.handlePhotoItem($0) }
+                PhotosPicker(selection: $selectedItem, matching: .images) {
+                    Text("앨범에서 이미지 선택")
+                        .font(.headline)
+                }
+                .onChange(of: selectedItem) { viewModel.handlePhotoItem($0) }
 
-            if let uiImage = viewModel.selectedImage {
-                GeometryReader { geo in
-                    ZStack(alignment: .topLeading) {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: geo.size.width, height: geo.size.height)
+                if let message = viewModel.errorMessage {
+                    Text(message)
+                        .foregroundStyle(.red)
+                        .font(.caption)
+                }
 
-                        ForEach(viewModel.recognizedTexts) { item in
-                            let r = viewModel.rectInView(
-                                from: item.boundingBox,
-                                imageSize: uiImage.size,
-                                containerSize: geo.size
-                            )
+                // 원본 이미지 + 박스
+                if let uiImage = viewModel.selectedImage {
+                    GeometryReader { geo in
+                        ZStack(alignment: .topLeading) {
+                            Image(uiImage: uiImage)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: geo.size.width, height: geo.size.height)
 
-                            Rectangle()
-                                .stroke(.red, lineWidth: 2)
-                                .frame(width: r.width, height: r.height)
-                                .offset(x: r.minX, y: r.minY)
+                            ForEach(viewModel.recognizedTexts) { item in
+                                let r = viewModel.rectInView(
+                                    from: item.boundingBox,
+                                    imageSize: uiImage.size,
+                                    containerSize: geo.size
+                                )
+
+                                Rectangle()
+                                    .stroke(.red, lineWidth: 2)
+                                    .frame(width: r.width, height: r.height)
+                                    .offset(x: r.minX, y: r.minY)
+                            }
                         }
                     }
+                    .frame(height: 280)
+                    .clipped()
                 }
-                .frame(height: 320)
-                .clipped()
-            }
 
-            // 텍스트 목록도 같이 보기(디버깅에 도움)
-            List(viewModel.recognizedTexts) { item in
-                Text(item.content)
+                // (디버그) 전처리된 이미지 확인
+//                if let processed = viewModel.processedImage {
+//                    VStack(alignment: .leading, spacing: 8) {
+//                        Text("전처리된 이미지(디버그)")
+//                            .font(.caption)
+//                            .foregroundStyle(.secondary)
+//
+//                        Image(uiImage: processed)
+//                            .resizable()
+//                            .scaledToFit()
+//                            .frame(height: 160)
+//                            .clipped()
+//                    }
+//                }
+
+                // 인식된 텍스트 목록
+                List(viewModel.recognizedTexts) { item in
+                    Text(item.content)
+                }
             }
+            .padding()
+            .navigationTitle("Vision OCR + Boxes")
         }
-        .padding()
     }
 }
 

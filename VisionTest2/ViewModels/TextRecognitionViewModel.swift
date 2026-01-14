@@ -16,7 +16,9 @@ final class TextRecognitionViewModel: ObservableObject {
     @Published var selectedImage: UIImage?
     @Published var recognizedTexts: [RecognizeText] = []
     @Published var errorMessage: String?
+    @Published var processedImage: UIImage?       // 전처리 결과(디버그용)
     
+    private let preImageManager = PreImageProcessManager.shared
 
     //MARK: - Entry Point
     func handlePhotoItem(_ item: PhotosPickerItem?){
@@ -41,8 +43,15 @@ final class TextRecognitionViewModel: ObservableObject {
     //MARK: - Vision logic
     func recognizeText(){
         // 1. Vision은 CGImage를 많이 사용해서 cgImage로 변환
-        guard let image = selectedImage,
-              let cgImage = image.cgImage else { return }
+        guard let image = selectedImage else { return }
+        
+        
+        guard let precessedCGImage = preImageManager.processForOCR(image: image) else {
+            return
+        }
+        
+        processedImage = PreImageProcessManager.shared.processForOCRUIImage(image: image)
+
         
         // 2. 이전 OCR 결과 지우고 시작
         recognizedTexts = []
@@ -98,7 +107,7 @@ final class TextRecognitionViewModel: ObservableObject {
         // VNImageRequestHandler: 이 이미지에 대해 Vision 요청들을 실행하는 실행기
         // perfrom([request]): 요청 실행
         // DispatchQueue.global: 무거운 작업이라 백그라운드에서 진행
-        let handler = VNImageRequestHandler(cgImage: cgImage)
+        let handler = VNImageRequestHandler(cgImage: precessedCGImage)
         DispatchQueue.global(qos: .userInitiated).async {
             try? handler.perform([request])
         }
@@ -130,4 +139,5 @@ final class TextRecognitionViewModel: ObservableObject {
             height: imageRect.size.height * scale
         )
     }
+    
 }
